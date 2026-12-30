@@ -63,7 +63,14 @@ jobs:
           # 32-bit compat vDSO needs GNU as with -EL; skip it (Docker/64-bit Android unaffected)
           ./scripts/config --disable CONFIG_COMPAT_VDSO
           ./scripts/config --disable CONFIG_THUMB2_COMPAT_VDSO
+          ./scripts/config --disable CONFIG_PSTORE_LZ4_COMPRESS
           make -j$(nproc) ARCH=arm64 CC=clang olddefconfig
+          # 12.x tree uses <btfm_slim.h>; make it relative to the driver directory
+          sed -i -e 's/#include <btfm_slim.h>/#include "btfm_slim.h"/g' \
+                 -e 's/#include <btfm_slim_wcn3990.h>/#include "btfm_slim_wcn3990.h"/g' \
+            drivers/bluetooth/btfm_slim.c \
+            drivers/bluetooth/btfm_slim_codec.c \
+            drivers/bluetooth/btfm_slim_wcn3990.h
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
           python3 - <<'PY'
