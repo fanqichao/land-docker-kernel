@@ -123,7 +123,7 @@ jobs:
           done
           # Kbuild expects Android-style WLAN feature flags; enable the stock
           # Pronto/TDLS/11W feature set so prima compiles consistently
-          make -j$(nproc) ARCH=arm64 CC=clang KCPPFLAGS="-I. -Idrivers/gpu/msm" \
+          make -j$(nproc) ARCH=arm64 CC=clang KCPPFLAGS="-I. -Idrivers/gpu/msm -Idrivers/usb/gadget" \
             CONFIG_QCOM_TDLS=y CONFIG_WLAN_FEATURE_11W=y CONFIG_PRIMA_WLAN_LFR=y \
             CONFIG_PRIMA_WLAN_OKC=y CONFIG_PRIMA_WLAN_11AC_HIGH_TP=y \
             CONFIG_QCOM_VOWIFI_11R=y CONFIG_ENABLE_LINUX_REG=y \
