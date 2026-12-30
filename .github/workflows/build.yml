@@ -69,10 +69,27 @@ jobs:
           sed -i -e 's/#include <btfm_slim.h>/#include "btfm_slim.h"/g' \
                  -e 's/#include <btfm_slim_wcn3990.h>/#include "btfm_slim_wcn3990.h"/g' \
             drivers/bluetooth/*.[ch]
-          # clang 13 resolves "./kgsl_trace.h" from -I paths and rejects angled
-          # local includes; add kernel root and msm GPU dir to include search
-          sed -i 's|^#define TRACE_INCLUDE_PATH \.$|#define TRACE_INCLUDE_PATH drivers/gpu/msm|' \
-            drivers/gpu/msm/kgsl_trace.h
+          # clang 13 resolves "./xxx_trace.h" from -I paths, not the source dir.
+          # Rewrite every TRACE_INCLUDE_PATH "." to a kernel-root-relative path
+          # and add -I. so define_trace.h can find all trace headers.
+          python3 - <<'PY'
+          import os, re
+          n = 0
+          for root, dirs, files in os.walk("."):
+              for fn in files:
+                  if not fn.endswith(".h"):
+                      continue
+                  p = os.path.join(root, fn)
+                  s = open(p, errors="ignore").read()
+                  rel = os.path.dirname(p)[2:]
+                  s2 = re.sub(r"(?m)^(#define\s+TRACE_INCLUDE_PATH\s+)\.\s*$",
+                              lambda m: m.group(1) + rel, s)
+                  if s2 != s:
+                      open(p, "w").write(s2)
+                      n += 1
+                      print("trace path", p, "->", rel)
+          print("patched trace paths:", n)
+          PY
           # land_defconfig sets CONFIG_WAKE_GESTURES but olddefconfig drops this
           # vendor-only symbol; ts_suspended is used unconditionally by FT5336
           python3 - <<'PY'
