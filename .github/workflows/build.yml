@@ -42,6 +42,7 @@ jobs:
           cp $GITHUB_WORKSPACE/config/land_docker_defconfig .config
           export PATH=$GITHUB_WORKSPACE/clang/bin:$PATH
           export CROSS_COMPILE=$GITHUB_WORKSPACE/gcc64/bin/aarch64-linux-android-
+          export CLANG_TRIPLE=aarch64-linux-gnu-
           export KBUILD_BUILD_USER=land
           export KBUILD_BUILD_HOST=docker
           make -j$(nproc) ARCH=arm64 CC=clang olddefconfig
