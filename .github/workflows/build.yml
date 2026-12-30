@@ -69,8 +69,8 @@ jobs:
           sed -i -e 's/#include <btfm_slim.h>/#include "btfm_slim.h"/g' \
                  -e 's/#include <btfm_slim_wcn3990.h>/#include "btfm_slim_wcn3990.h"/g' \
             drivers/bluetooth/*.[ch]
-          # clang 13 resolves "./kgsl_trace.h" from -I paths, not the source dir;
-          # use root-relative path plus -I. so define_trace.h can find it
+          # clang 13 resolves "./kgsl_trace.h" from -I paths and rejects angled
+          # local includes; add kernel root and msm GPU dir to include search
           sed -i 's|^#define TRACE_INCLUDE_PATH \.$|#define TRACE_INCLUDE_PATH drivers/gpu/msm|' \
             drivers/gpu/msm/kgsl_trace.h
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
@@ -91,7 +91,7 @@ jobs:
                      CONFIG_POSIX_MQUEUE CONFIG_OVERLAY_FS CONFIG_MODULE_SIG_FORCE; do
             grep -E "^($opt=|# $opt is not set)" .config || echo "MISSING $opt"
           done
-          make -j$(nproc) ARCH=arm64 CC=clang KCPPFLAGS=-I. Image.gz
+          make -j$(nproc) ARCH=arm64 CC=clang KCPPFLAGS="-I. -Idrivers/gpu/msm" Image.gz
           ls -lh arch/arm64/boot/Image.gz
 
       - name: Repack boot.img with original Magisk ramdisk and DTBs
