@@ -1,0 +1,97 @@
+name: Build Land Docker Kernel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git ccache build-essential flex bison libssl-dev \
+            libncurses-dev bc zip unzip wget curl python3 device-tree-compiler lz4
+
+      - name: Get Proton Clang 13 (same compiler as stock kernel)
+        run: |
+          git clone --depth=1 https://github.com/kdrag0n/proton-clang.git $GITHUB_WORKSPACE/clang
+
+      - name: Get AOSP GCC 4.9 binutils
+        run: |
+          mkdir -p $GITHUB_WORKSPACE/gcc64
+          curl -L --retry 3 -o gcc64.tar.gz \
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/+archive/refs/tags/android-12.1.0_r27.tar.gz
+          tar -C $GITHUB_WORKSPACE/gcc64 -xzf gcc64.tar.gz
+
+      - name: Get kernel source (4.9 msm8937 / land)
+        run: |
+          git clone --depth=1 -b 12.x https://github.com/anmizi2/kernel_xiaomi_msm8937.git $GITHUB_WORKSPACE/kernel
+          cd $GITHUB_WORKSPACE/kernel
+          # Match stock UTS_RELEASE 4.9.330-Mi8937 so vendor modules' vermagic still matches
+          sed -i 's/^SUBLEVEL = 299/SUBLEVEL = 330/' Makefile
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL)' Makefile
+
+      - name: Build kernel
+        run: |
+          cd $GITHUB_WORKSPACE/kernel
+          cp $GITHUB_WORKSPACE/config/land_docker_defconfig .config
+          export PATH=$GITHUB_WORKSPACE/clang/bin:$PATH
+          export CROSS_COMPILE=$GITHUB_WORKSPACE/gcc64/bin/aarch64-linux-android-
+          export KBUILD_BUILD_USER=land
+          export KBUILD_BUILD_HOST=docker
+          make -j$(nproc) ARCH=arm64 CC=clang olddefconfig
+          # Re-assert all Docker-required options after olddefconfig resolves dependencies
+          for opt in CONFIG_PID_NS CONFIG_IPC_NS CONFIG_USER_NS CONFIG_CGROUP_DEVICE \
+                     CONFIG_CGROUP_PIDS CONFIG_MEMCG CONFIG_MEMCG_SWAP CONFIG_BLK_CGROUP \
+                     CONFIG_CFS_BANDWIDTH CONFIG_CGROUP_BPF CONFIG_VETH CONFIG_BRIDGE \
+                     CONFIG_BRIDGE_NETFILTER CONFIG_NETFILTER_XT_MATCH_ADDRTYPE \
+                     CONFIG_POSIX_MQUEUE CONFIG_FHANDLE CONFIG_OVERLAY_FS \
+                     CONFIG_SECCOMP CONFIG_SECCOMP_FILTER CONFIG_NAMESPACES CONFIG_CGROUPS; do
+            ./scripts/config --enable "$opt"
+          done
+          ./scripts/config --disable CONFIG_MODULE_SIG_FORCE
+          make -j$(nproc) ARCH=arm64 CC=clang olddefconfig
+          # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
+          # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
+          python3 - <<'PY'
+          p = "kernel/module.c"
+          s = open(p).read()
+          i = s.index("static int check_version(")
+          j = s.index("{\n", i) + 2
+          assert "return 1;" not in s[j:j+40]
+          s = s[:j] + "\treturn 1; /* land: allow stock vendor modules */\n" + s[j:]
+          open(p, "w").write(s)
+          print("patched check_version")
+          PY
+          echo "=== FINAL CHECK ==="
+          for opt in CONFIG_PID_NS CONFIG_IPC_NS CONFIG_USER_NS CONFIG_CGROUP_DEVICE \
+                     CONFIG_CGROUP_PIDS CONFIG_MEMCG CONFIG_BLK_CGROUP CONFIG_VETH \
+                     CONFIG_POSIX_MQUEUE CONFIG_OVERLAY_FS CONFIG_MODULE_SIG_FORCE; do
+            grep -E "^($opt=|# $opt is not set)" .config || echo "MISSING $opt"
+          done
+          make -j$(nproc) ARCH=arm64 CC=clang Image.gz
+          ls -lh arch/arm64/boot/Image.gz
+
+      - name: Repack boot.img with original Magisk ramdisk and DTBs
+        run: |
+          KIMG=$GITHUB_WORKSPACE/kernel/arch/arm64/boot/Image.gz
+          [ -f "$KIMG" ] || KIMG=$GITHUB_WORKSPACE/kernel/out/arch/arm64/boot/Image.gz
+          cat "$KIMG" $GITHUB_WORKSPACE/boot/boot_dtbs.bin > $GITHUB_WORKSPACE/kernel.gz-dtb
+          python3 $GITHUB_WORKSPACE/repack_boot.py \
+            $GITHUB_WORKSPACE/boot/boot_header.bin \
+            $GITHUB_WORKSPACE/kernel.gz-dtb \
+            $GITHUB_WORKSPACE/boot/boot_ramdisk.gz \
+            $GITHUB_WORKSPACE/boot-docker.img
+          ls -lh $GITHUB_WORKSPACE/boot-docker.img
+
+      - name: Upload boot-docker.img
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-docker-img
+          path: boot-docker.img
+          if-no-files-found: error
