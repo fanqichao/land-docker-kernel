@@ -68,9 +68,7 @@ jobs:
           # 12.x tree uses <btfm_slim.h>; make it relative to the driver directory
           sed -i -e 's/#include <btfm_slim.h>/#include "btfm_slim.h"/g' \
                  -e 's/#include <btfm_slim_wcn3990.h>/#include "btfm_slim_wcn3990.h"/g' \
-            drivers/bluetooth/btfm_slim.c \
-            drivers/bluetooth/btfm_slim_codec.c \
-            drivers/bluetooth/btfm_slim_wcn3990.h
+            drivers/bluetooth/*.[ch]
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
           python3 - <<'PY'
