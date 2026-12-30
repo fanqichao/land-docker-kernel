@@ -69,6 +69,9 @@ jobs:
           sed -i -e 's/#include <btfm_slim.h>/#include "btfm_slim.h"/g' \
                  -e 's/#include <btfm_slim_wcn3990.h>/#include "btfm_slim_wcn3990.h"/g' \
             drivers/bluetooth/*.[ch]
+          # clang 13 resolves "./kgsl_trace.h" from -I paths, not the source dir
+          sed -i 's|^#define TRACE_INCLUDE_PATH \.$|#define TRACE_INCLUDE_PATH drivers/gpu/msm|' \
+            drivers/gpu/msm/kgsl_trace.h
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
           python3 - <<'PY'
