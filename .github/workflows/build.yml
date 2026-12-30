@@ -60,6 +60,9 @@ jobs:
             ./scripts/config --enable "$opt"
           done
           ./scripts/config --disable CONFIG_MODULE_SIG_FORCE
+          # 32-bit compat vDSO needs GNU as with -EL; skip it (Docker/64-bit Android unaffected)
+          ./scripts/config --disable CONFIG_COMPAT_VDSO
+          ./scripts/config --disable CONFIG_THUMB2_COMPAT_VDSO
           make -j$(nproc) ARCH=arm64 CC=clang olddefconfig
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
