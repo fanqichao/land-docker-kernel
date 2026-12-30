@@ -103,6 +103,16 @@ jobs:
           # ion.h declares __ion_alloc non-static; clang rejects the static definition
           sed -i 's/^static struct ion_handle \*__ion_alloc(/struct ion_handle *__ion_alloc(/' \
             drivers/staging/android/ion/ion.c
+          # maple-iosched and governor_msm_adreno_tz expect this vendor suspend
+          # flag, whose defining driver is disabled in our config
+          python3 - <<'PY'
+          p = "kernel/power/main.c"
+          s = open(p).read()
+          assert "state_suspended" not in s
+          s += "\n/* land: suspend state flag for maple-iosched / adreno_tz */\nint state_suspended;\nEXPORT_SYMBOL_GPL(state_suspended);\n"
+          open(p, "w").write(s)
+          print("defined state_suspended")
+          PY
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
           python3 - <<'PY'
