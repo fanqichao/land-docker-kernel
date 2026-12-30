@@ -73,6 +73,16 @@ jobs:
           # local includes; add kernel root and msm GPU dir to include search
           sed -i 's|^#define TRACE_INCLUDE_PATH \.$|#define TRACE_INCLUDE_PATH drivers/gpu/msm|' \
             drivers/gpu/msm/kgsl_trace.h
+          # land_defconfig sets CONFIG_WAKE_GESTURES but olddefconfig drops this
+          # vendor-only symbol; ts_suspended is used unconditionally by FT5336
+          python3 - <<'PY'
+          p = "drivers/input/touchscreen/FT5336/ft5x06_720p.c"
+          s = open(p).read()
+          old = "#ifdef CONFIG_WAKE_GESTURES\nstatic bool ts_suspended = false;\n#endif"
+          assert old in s
+          open(p, "w").write(s.replace(old, "static bool ts_suspended = false;", 1))
+          print("patched ft5x06_720p ts_suspended")
+          PY
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
           python3 - <<'PY'
