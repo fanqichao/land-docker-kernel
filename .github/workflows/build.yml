@@ -100,6 +100,9 @@ jobs:
           open(p, "w").write(s.replace(old, "static bool ts_suspended = false;", 1))
           print("patched ft5x06_720p ts_suspended")
           PY
+          # ion.h declares __ion_alloc non-static; clang rejects the static definition
+          sed -i 's/^static struct ion_handle \*__ion_alloc(/struct ion_handle *__ion_alloc(/' \
+            drivers/staging/android/ion/ion.c
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
           python3 - <<'PY'
