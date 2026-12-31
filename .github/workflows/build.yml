@@ -136,6 +136,25 @@ jobs:
           else:
               print("check_version already patched")
           PY
+          # clang 13 resolves quoted includes via -I paths; make legacy camera
+          # header includes root-relative instead of adding a global -I that would
+          # shadow the land camera headers with the legacy ones.
+          python3 - <<'PY'
+          p = "include/trace/events/msm_cam-legacy.h"
+          s = open(p).read()
+          s = s.replace('#include "msm_isp.h"',
+                        '#include "drivers/media/platform/msm/camera_v2-legacy/isp/msm_isp.h"')
+          open(p, "w").write(s)
+          p = "drivers/media/platform/msm/camera_v2-legacy/sensor/msm_sensor.h"
+          s = open(p).read()
+          for h, rel in [("msm_camera_i2c.h", "sensor/io/msm_camera_i2c.h"),
+                         ("msm_camera_dt_util.h", "sensor/io/msm_camera_dt_util.h"),
+                         ("msm_sd.h", "msm_sd.h")]:
+              s = s.replace('#include "%s"' % h,
+                            '#include "drivers/media/platform/msm/camera_v2-legacy/%s"' % rel)
+          open(p, "w").write(s)
+          print("patched legacy camera includes")
+          PY
           echo "=== FINAL CHECK ==="
           for opt in CONFIG_PID_NS CONFIG_IPC_NS CONFIG_USER_NS CONFIG_CGROUP_DEVICE \
                      CONFIG_CGROUP_PIDS CONFIG_MEMCG CONFIG_BLK_CGROUP CONFIG_VETH \
@@ -144,7 +163,7 @@ jobs:
           done
           # Kbuild expects Android-style WLAN feature flags; enable the stock
           # Pronto/TDLS/11W feature set so prima compiles consistently
-          make -j$(nproc) ARCH=arm64 CC=clang KCPPFLAGS="-I. -Idrivers/gpu/msm -Idrivers/usb/gadget -Idrivers/media/platform/msm/camera_v2-legacy/isp" \
+          make -j$(nproc) ARCH=arm64 CC=clang KCPPFLAGS="-I. -Idrivers/gpu/msm -Idrivers/usb/gadget" \
             CONFIG_QCOM_TDLS=y CONFIG_WLAN_FEATURE_11W=y CONFIG_PRIMA_WLAN_LFR=y \
             CONFIG_PRIMA_WLAN_OKC=y CONFIG_PRIMA_WLAN_11AC_HIGH_TP=y \
             CONFIG_QCOM_VOWIFI_11R=y CONFIG_ENABLE_LINUX_REG=y \
