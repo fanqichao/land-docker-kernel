@@ -92,14 +92,18 @@ jobs:
           # land_defconfig sets CONFIG_WAKE_GESTURES but olddefconfig drops this
           # vendor-only symbol; ts_suspended is used unconditionally by FT5336
           python3 - <<'PY'
+          import os
           p = "drivers/input/touchscreen/FT5336/ft5x06_720p.c"
-          s = open(p).read()
-          old = "#ifdef CONFIG_WAKE_GESTURES\nstatic bool ts_suspended = false;\n#endif"
-          if old in s:
-              open(p, "w").write(s.replace(old, "static bool ts_suspended = false;", 1))
-              print("patched ft5x06_720p ts_suspended")
+          if not os.path.exists(p):
+              print("ft5x06_720p patch not applicable")
           else:
-              print("ft5x06_720p ts_suspended patch not needed")
+              s = open(p).read()
+              old = "#ifdef CONFIG_WAKE_GESTURES\nstatic bool ts_suspended = false;\n#endif"
+              if old in s:
+                  open(p, "w").write(s.replace(old, "static bool ts_suspended = false;", 1))
+                  print("patched ft5x06_720p ts_suspended")
+              else:
+                  print("ft5x06_720p ts_suspended patch not needed")
           PY
           # ion.h declares __ion_alloc non-static; clang rejects the static definition
           sed -i 's/^static struct ion_handle \*__ion_alloc(/struct ion_handle *__ion_alloc(/' \
