@@ -113,24 +113,6 @@ jobs:
           open(p, "w").write(s)
           print("defined state_suspended")
           PY
-          # Stock TrustZone firmware rejects SCM_SVC_SMMU_PROGRAM (scm_call ret -2)
-          # for MDSS context banks; 12.x arm-smmu treats that as fatal and fails
-          # iommu_attach_group(-22), leaving lcd-backlight stuck at 0 (black screen).
-          # The context bank is already configured as AArch64, so ignore the TZ sync.
-          python3 - <<'PY'
-          p = "drivers/iommu/arm-smmu.c"
-          s = open(p).read()
-          i = s.index("static int arm_smmu_set_pt_format(")
-          j = s.index("\n}\n", i) + 3
-          body = s[i:j]
-          old = "ret = msm_tz_set_cb_format(smmu->sec_id, cfg->cbndx);"
-          assert old in body
-          body = body.replace(old, "msm_tz_set_cb_format(smmu->sec_id, cfg->cbndx); /* land: ignore TZ error */", 1)
-          assert "\treturn ret;\n}" in body
-          body = body.replace("\treturn ret;\n}", "\treturn 0;\n}", 1)
-          open(p, "w").write(s[:i] + body + s[j:])
-          print("patched arm_smmu_set_pt_format to ignore TZ cb format failure")
-          PY
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
           # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
           python3 - <<'PY'
