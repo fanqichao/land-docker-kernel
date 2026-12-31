@@ -36,7 +36,9 @@ jobs:
           git clone --depth=1 -b main https://github.com/projects-nexus/nexus_kernel_xiaomi_mi8937.git $GITHUB_WORKSPACE/kernel
           cd $GITHUB_WORKSPACE/kernel
           # Native 4.9.330 base with arm_smmu_restore_sec_cfg / AARCH32 fallback
-          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL)' Makefile
+          # Disable KudProject's forced out/ build dir so config/scripts work in-tree
+          sed -i 's/^KBUILD_OUTPUT := out$/KBUILD_OUTPUT :=/' Makefile
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL|KBUILD_OUTPUT)' Makefile
 
       - name: Build kernel
         run: |
