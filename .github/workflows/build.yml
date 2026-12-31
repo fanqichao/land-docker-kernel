@@ -31,12 +31,11 @@ jobs:
             https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/+archive/refs/tags/android-12.1.0_r27.tar.gz
           tar -C $GITHUB_WORKSPACE/gcc32 -xzf gcc32.tar.gz
 
-      - name: Get kernel source (4.9 msm8937 / land)
+      - name: Get kernel source (4.9.330 stock-derived / land)
         run: |
-          git clone --depth=1 -b 12.x https://github.com/anmizi2/kernel_xiaomi_msm8937.git $GITHUB_WORKSPACE/kernel
+          git clone --depth=1 -b main https://github.com/projects-nexus/nexus_kernel_xiaomi_mi8937.git $GITHUB_WORKSPACE/kernel
           cd $GITHUB_WORKSPACE/kernel
-          # Match stock UTS_RELEASE 4.9.330-Mi8937 so vendor modules' vermagic still matches
-          sed -i 's/^SUBLEVEL = 299/SUBLEVEL = 330/' Makefile
+          # Native 4.9.330 base with arm_smmu_restore_sec_cfg / AARCH32 fallback
           grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL)' Makefile
 
       - name: Build kernel
@@ -96,9 +95,11 @@ jobs:
           p = "drivers/input/touchscreen/FT5336/ft5x06_720p.c"
           s = open(p).read()
           old = "#ifdef CONFIG_WAKE_GESTURES\nstatic bool ts_suspended = false;\n#endif"
-          assert old in s
-          open(p, "w").write(s.replace(old, "static bool ts_suspended = false;", 1))
-          print("patched ft5x06_720p ts_suspended")
+          if old in s:
+              open(p, "w").write(s.replace(old, "static bool ts_suspended = false;", 1))
+              print("patched ft5x06_720p ts_suspended")
+          else:
+              print("ft5x06_720p ts_suspended patch not needed")
           PY
           # ion.h declares __ion_alloc non-static; clang rejects the static definition
           sed -i 's/^static struct ion_handle \*__ion_alloc(/struct ion_handle *__ion_alloc(/' \
@@ -108,22 +109,26 @@ jobs:
           python3 - <<'PY'
           p = "kernel/power/main.c"
           s = open(p).read()
-          assert "state_suspended" not in s
-          s += "\n/* land: suspend state flag for maple-iosched / adreno_tz */\nint state_suspended;\nEXPORT_SYMBOL_GPL(state_suspended);\n"
-          open(p, "w").write(s)
-          print("defined state_suspended")
+          if "state_suspended" not in s:
+              s += "\n/* land: suspend state flag for maple-iosched / adreno_tz */\nint state_suspended;\nEXPORT_SYMBOL_GPL(state_suspended);\n"
+              open(p, "w").write(s)
+              print("defined state_suspended")
+          else:
+              print("state_suspended already present")
           PY
           # Vendor modules (WiFi/GPU) were built against stock 4.9.330; allow them
-          # to load even if a symbol CRC shifted between 4.9.299 and 4.9.330.
+          # to load even if a symbol CRC shifted with the enabled Docker options.
           python3 - <<'PY'
           p = "kernel/module.c"
           s = open(p).read()
           i = s.index("static int check_version(")
           j = s.index("{\n", i) + 2
-          assert "return 1;" not in s[j:j+40]
-          s = s[:j] + "\treturn 1; /* land: allow stock vendor modules */\n" + s[j:]
-          open(p, "w").write(s)
-          print("patched check_version")
+          if "return 1;" not in s[j:j+40]:
+              s = s[:j] + "\treturn 1; /* land: allow stock vendor modules */\n" + s[j:]
+              open(p, "w").write(s)
+              print("patched check_version")
+          else:
+              print("check_version already patched")
           PY
           echo "=== FINAL CHECK ==="
           for opt in CONFIG_PID_NS CONFIG_IPC_NS CONFIG_USER_NS CONFIG_CGROUP_DEVICE \
